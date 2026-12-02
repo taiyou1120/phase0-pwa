@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#0d5c55" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="フェーズ0検証" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
+<link rel="icon" type="image/png" href="icon-192.png" />
+<title>フェーズ0検証用PWA</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<main>
+<h1>フェーズ0 検証用PWA</h1>
+<p class="lead">家計簿・資産管理アプリを作る前に、基礎技術があなたのiPhoneで動くかを小さく確かめるための実験ページです。本格的な家計簿ではありません。入力するデータはすべて架空のテスト用で、この端末の中だけに保存されます。</p>
+<p class="small">想定端末：iPhone 17e / iOS 27.2.1（Safari・ホーム画面に追加したPWAの両方で確認します）</p>
+<p class="small">ビルド番号：<strong class="mono">2026.12.02-b5</strong>（配置元のZIPと同じビルドです。この番号が一致すれば、最新版が配信されています）</p>
+
+<div class="note">
+<strong>検証の優先順位（今回の対象）</strong>
+<ol style="margin-bottom:2px">
+<li>PWAの起動と保存領域の確認</li>
+<li>IndexedDBへの保存・読み出し・削除</li>
+<li>CSVの読み込みとプレビュー</li>
+<li>バックアップ（書き出し）と復元（読み戻し）</li>
+</ol>
+<p style="margin-bottom:0">メール連携・PASMO・J-Quantsは、それぞれの機能を作る前に検証すればよいものとして後回しです。ただしメールについては、このページ内の「実験5」で、架空メールを使った文字の抽出だけ先に試せます。</p>
+</div>
+
+<!-- ============ 独立配置用ソース ============ -->
+<section class="card" id="standalone">
+<div class="card-head"><h2>独立サイト配置用：ソース一式のダウンロード</h2></div>
+<p>Museのプレビュー（埋め込み）ではなく、独立した <strong>https</strong> のサイトで検証するためのソース一式です。ビルド番号は <strong class="mono">2026.12.02-b5</strong> で、このページと同一です。個人情報・実際の金融データ・APIキーは含まれていません（サンプルデータはすべて架空です）。</p>
+<div class="row">
+<span class="tag">このページ自体が、そのソース一式を配置して動いています</span>
+</div>
+<h3>ZIPに含まれるファイル</h3>
+<ul>
+<li><code>index.html</code> ／ <code>style.css</code> ／ <code>app.js</code>（画面・見た目・動作。本体機能はこのページと同一です）</li>
+<li><code>manifest.webmanifest</code>（<code>start_url</code> と <code>scope</code> は相対指定 <code>"."</code>）</li>
+<li><code>sw.js</code>（Service Worker。キャッシュ名にビルド番号を含みます）</li>
+<li><code>icon-192.png</code> ／ <code>icon-512.png</code> ／ <code>apple-touch-icon.png</code>（アイコン）</li>
+<li><code>README.md</code>（配置手順と注意点）</li>
+</ul>
+<h3>GitHub Pagesへの置き方</h3>
+<ol class="steps">
+<li><div><strong>ZIPを展開し、中身をそのままリポジトリに置きます。</strong>フォルダ階層は作らず、<code>index.html</code> などがリポジトリ直下（または公開フォルダ直下）に来るようにしてください。</div></li>
+<li><div><strong>Settings → Pages で公開を有効にします。</strong>公開された <code>https://ユーザー名.github.io/リポジトリ名/</code> のようなURLが発行されます。</div></li>
+<li><div><strong>iPhoneのSafari（通常タブ）でそのURLを直接開きます。</strong>ページ冒頭のビルド番号が <code>2026.12.02-b5</code> であること、実験1の診断でプロトコルが <code>https:</code>・トップレベルが「はい」になることを確認します。</div></li>
+<li><div><strong>その状態で「ホーム画面に追加」します。</strong>追加したアイコンから開き直し、実験1→実験2→実験4の順にやり直してください。</div></li>
+</ol>
+<p class="small">サブディレクトリ配置への対応：すべての参照（CSS・JS・アイコン・manifest・Service Worker）は相対パスで書かれており、先頭が <code>/</code> の絶対パスは使っていません。そのため <code>github.io/リポジトリ名/</code> のようなサブディレクトリでも動作します。Muse固有の機能やプレビュー環境への依存はありません（外部への通信も行いません）。IndexedDB・Service Worker・暗号化は https（または localhost）でのみ動作するブラウザ仕様です。</p>
+</section>
+
+<!-- ============ 実験1 ============ -->
+<section class="card" id="exp1">
+<div class="card-head"><span class="num">1</span><h2>PWAの起動と環境チェック</h2><span class="badge" id="badge-env">未実施</span></div>
+<p>このページが開いた時点で自動でチェックします。「いま開いているのがSafariか、ホーム画面のアプリか」もここで分かります。Safariとホーム画面PWAで保存場所が分かれているかは、下の「保存領域テスト」で比べます。</p>
+<dl class="kv">
+<dt>開き方</dt><dd id="env-mode">確認中…</dd>
+<dt>IndexedDB</dt><dd id="env-idb">確認中…</dd>
+<dt>暗号化機能<br>(Web Crypto)</dt><dd id="env-crypto">確認中…</dd>
+<dt>保存容量の目安</dt><dd id="env-quota">確認中…</dd>
+<dt>画面サイズ</dt><dd id="env-screen">確認中…</dd>
+<dt>ブラウザ情報</dt><dd id="env-ua" class="mono" style="font-size:12px">確認中…</dd>
+</dl>
+<h3>診断表示（保存できないときの切り分け）</h3>
+<p>IndexedDBが <code>SecurityError（IDBFactory.open() called in an invalid security context／コード18）</code> で失敗したとき、その原因が「コード」なのか「開き方」なのかを切り分けるための表示です。下の項目を確認し、問題がある場合は案内に従って開き直してください。金額などのデータは含みません。<strong>安全なコンテキストが「はい」でも、プロトコルが <code>blob:</code> の場合は不透明なオリジンとして扱われ、IndexedDBは拒否されます。</strong>そのため、プロトコルは安全なコンテキストとは別に必ず判定します。</p>
+<dl class="kv">
+<dt>安全なコンテキスト</dt><dd id="diag-secure">確認中…</dd>
+<dt>プロトコル</dt><dd id="diag-protocol">確認中…</dd>
+<dt>表示のされ方</dt><dd id="diag-top">確認中…</dd>
+<dt>Cookie</dt><dd id="diag-cookie">確認中…</dd>
+<dt>IndexedDB API</dt><dd id="diag-idb-api">確認中…</dd>
+<dt>開き方の判定</dt><dd id="diag-opening">確認中…</dd>
+</dl>
+<div class="warnbox hidden" id="diag-guidance">
+<strong>この開き方ではIndexedDBは使えません。</strong>
+<p style="margin-bottom:0" id="diag-guidance-body">埋め込みプレビュー（チャット内のカードなど）を完全に閉じ、Safariアプリの通常タブで <strong>https</strong> のURLを直接開き直してください。その状態で「ホーム画面に追加」したアイコンからは開けます。古いアイコンが <code>blob:</code> を指している場合は、そのアイコンからは試さないでください。</p>
+</div>
+<p class="result-line" id="diag-summary-line">診断を確認中…</p>
+<p class="small">プライベートブラウズかどうかや「すべてのCookieをブロック」の設定そのものは、ページ側からは直接読み取れません。その2点は、トップレベルで <code>https:</code> で開き直してもなおCookieが使えない場合にだけ疑ってください。<code>blob:</code> や埋め込みで開かれている間は、Cookieが使えないことをその2点のせいにしません。診断結果は、下の「結果をテキストでコピー」にも含まれます。</p>
+<h3>保存領域テスト（SafariとPWAの分離確認）</h3>
+<p>ボタンを押すと、目印の文字列をこの端末に書き込みます。Safariで書き込んだあと、ホーム画面のアプリで開き直して「読み直す」を押し、目印が見えるかどうかで保存場所が分かれているか判定できます（逆の順序でも構いません）。</p>
+<div class="row">
+<button type="button" id="btn-store-write">目印を書き込む</button>
+<button type="button" class="sub" id="btn-store-read">読み直す</button>
+<button type="button" class="sub" id="btn-persist">保存の永続化を申請</button>
+</div>
+<p class="result-line" id="store-result">まだ書き込んでいません。</p>
+<p class="small">永続化の申請（<code>navigator.storage.persist()</code>）が許可されると、ストレージ逼迫時にデータが消されにくくなります。許可されるかどうか自体も記録対象です。</p>
+<h3>IndexedDB 実テスト（開く → 書く → 読む → 消す）</h3>
+<p>「IndexedDBが利用可」という表示だけでは、実際に保存できるかは分かりません。ここではテスト用の目印を実際に書き込み、読み直して一致するか確かめてから消す、本物の保存テストを行います。失敗した場合はエラーの名前と内容を表示します。そのままもう一度押せば再試行できます。</p>
+<div class="row">
+<button type="button" class="sub" id="btn-idb-test">実テストを再実行する</button>
+</div>
+<p class="result-line" id="idb-test-result">実テストを実行中…</p>
+</section>
+
+<!-- ============ 実験2 ============ -->
+<section class="card" id="exp2">
+<div class="card-head"><span class="num">2</span><h2>IndexedDBへの保存（小数・削除の検証つき）</h2><span class="badge" id="badge-idb">未実施</span></div>
+<p>テスト用の記録を1件追加して、保存・再表示・削除ができるかを確認します。金額は<strong>整数の円</strong>、単価のような小数は<strong>文字列＋100万倍した整数（マイクロ単位）</strong>で保存し、浮動小数点の計算誤差を避ける方式をここで実演します。単価は小数点以下6桁まで（為替の 155.2500 のような4桁も）受け付けます。</p>
+
+<form id="rec-form">
+<div class="grid2">
+<div>
+<label for="f-name">名前（架空の銘柄・メモ）</label>
+<input type="text" id="f-name" value="架空A" autocomplete="off" />
+</div>
+<div>
+<label for="f-kind">種別</label>
+<select id="f-kind">
+<option value="holding">保有テスト</option>
+<option value="expense">支出テスト</option>
+<option value="dividend">配当テスト</option>
+</select>
+</div>
+<div>
+<label for="f-qty">数量（株・口）</label>
+<input type="number" id="f-qty" value="100" min="0" step="1" inputmode="numeric" />
+</div>
+<div>
+<label for="f-price">単価（小数可・小数点以下6桁まで／例 850.25、為替 155.2500）</label>
+<input type="text" id="f-price" value="850.25" inputmode="decimal" autocomplete="off" />
+<p class="small" style="margin-top:4px">「¥850.25」「850.25円」のような単位付きや、全角カンマ（，）・半角カンマ入りの入力も、記号を取り除いてから判定します。読み取れない場合は、入力した原文を表示して「入力エラー（保存には到達していない）」と伝えます。</p>
+</div>
+<div>
+<label for="f-amount">金額（円・整数）</label>
+<input type="number" id="f-amount" value="85025" min="0" step="1" inputmode="numeric" />
+</div>
+<div>
+<label for="f-memo">メモ</label>
+<input type="text" id="f-memo" value="検証用の架空データ" autocomplete="off" />
+</div>
+</div>
+<div class="row"><button type="submit">記録を追加する</button></div>
+</form>
+
+<div class="note" id="decimal-demo">
+<strong>小数の保存方式の実演</strong>
+<p id="decimal-out" style="margin-bottom:0">単価を変えて「記録を追加する」を押すと、ここに比較が表示されます。JavaScriptの小数計算（例：0.1＋0.2＝0.30000000000000004）は誤差が出ますが、単価を文字列のまま保存し、計算は「100万倍した整数（マイクロ単位）」で行えば誤差を避けられます。</p>
+</div>
+
+<h3>保存された記録</h3>
+<div id="rec-empty" class="small">まだ記録がありません。</div>
+<div class="scroll"><table id="rec-table" class="hidden">
+<thead><tr><th>名前</th><th>種別</th><th class="num">数量</th><th class="num">単価（保存形式）</th><th class="num">金額</th><th>操作</th></tr></thead>
+<tbody id="rec-tbody"></tbody>
+</table></div>
+<div class="row">
+<button type="button" class="sub" id="btn-reload-rec">一覧を読み直す</button>
+<button type="button" class="danger" id="btn-hard-clear">全件を完全削除</button>
+</div>
+<p class="small">「論理削除」は記録に削除印を付けて一覧から隠す方式で、あとから戻せます。「完全削除」は端末から消し去り、戻せません。プライバシー設計（実験外の設計メモ参照）に合わせて、両方を用意しています。完全削除は確認のうえで実行されます。</p>
+<p class="result-line hidden" id="hard-confirm">
+本当に全件を完全削除しますか？この操作は取り消せません。
+<span class="row" style="display:inline-flex;margin:0 0 0 8px">
+<button type="button" class="danger" id="btn-hard-yes">完全削除する</button>
+<button type="button" class="sub" id="btn-hard-no">やめる</button>
+</span>
+</p>
+</section>
+
+<!-- ============ 実験3 ============ -->
+<section class="card" id="exp3">
+<div class="card-head"><span class="num">3</span><h2>CSVの読み込みとプレビュー</h2><span class="badge" id="badge-csv">未実施</span></div>
+<p>楽天証券の保有資産CSV（架空サンプル）を読み、セクションの切り分け・列数のばらつき・金額の検算ができるかを確認します。まず「サンプルCSVで試す」で動きを見てから、お持ちのCSVファイルでも試せます。取り込む前に必ずプレビューで内容を確認する、という本番の流れをそのまま再現しています。</p>
+<div class="row">
+<button type="button" id="btn-csv-sample">サンプルCSVで試す</button>
+</div>
+<label for="csv-file">自分のCSVファイルで試す（端末内だけで処理し、外部送信しません）</label>
+<input type="file" id="csv-file" accept=".csv,text/csv,text/plain" />
+<div id="csv-result" class="hidden">
+<h3>プレビュー</h3>
+<p class="result-line" id="csv-meta"></p>
+<div id="csv-sections"></div>
+<h3>検算チェック</h3>
+<ul class="check" id="csv-checks"></ul>
+<div class="row">
+<button type="button" id="btn-csv-import">この内容を取り込む</button>
+<button type="button" class="sub" id="btn-csv-undo" disabled>取り込みを取り消す</button>
+</div>
+<p class="result-line" id="csv-import-msg"></p>
+<p class="small">同じファイルを2回取り込むと、ファイルの指紋（ハッシュ）で「重複の可能性」を警告します。取り消しは取り込み単位（バッチ）で行い、そのバッチで作られた記録だけを論理削除します。</p>
+</div>
+</section>
+
+<!-- ============ 実験4 ============ -->
+<section class="card" id="exp4">
+<div class="card-head"><span class="num">4</span><h2>バックアップと復元</h2><span class="badge" id="badge-backup">未実施</span></div>
+<p>実験2・3で保存したデータを、ファイルとして書き出し（バックアップ）、読み戻す（復元）ことができるかを確認します。暗号化ありも試せます。パスフレーズはこのページにも端末にも保存しません。忘れると復元できません。</p>
+<p>iPhoneでは「バックアップを書き出す」を押すと<strong>共有シート</strong>が開きます。共有シートで<strong>「ファイルに保存」→「このiPhone内」</strong>を選んでください。共有をキャンセルした場合は「書き出し完了」とは表示しません。成功の表示は、共有が終わったあとだけ出ます。共有シートが使えないパソコンなどでは、従来のダウンロード方式で書き出します。</p>
+<p class="result-line" id="share-support">共有シート対応を確認中…</p>
+<p class="small">対応確認は <code>navigator.canShare</code> にテスト用ファイルを渡して行います。共有シートは、ボタンを押した操作の流れの中でだけ開けます（ブラウザの仕様）。データの読み込みや暗号化に時間がかかって自動で開けなかった場合は、下に「共有シートを開く」ボタンが出るので、それを押してください。</p>
+<label for="f-pass">暗号化用パスフレーズ（暗号化する場合のみ・8文字以上）</label>
+<input type="password" id="f-pass" autocomplete="new-password" placeholder="空欄なら暗号化しません" />
+<div class="row">
+<button type="button" id="btn-export">バックアップを書き出す</button>
+</div>
+<div class="row hidden" id="share-retry">
+<button type="button" id="btn-share-again">共有シートを開く（ファイルを保存）</button>
+</div>
+<p class="result-line" id="export-msg"></p>
+<label for="restore-file">復元するファイルを選ぶ</label>
+<input type="file" id="restore-file" accept=".json,application/json" />
+<div id="restore-preview" class="hidden">
+<h3>復元のプレビュー</h3>
+<p class="result-line" id="restore-info"></p>
+<div class="warnbox">復元すると現在の記録は、復元ファイルの内容に置き換わります。実行前に、現在のデータの自動バックアップ（書き出し）を先に行うのが本番の設計です。ここではまず上の「バックアップを書き出す」で現在の状態を残してから復元してください。</div>
+<div class="row"><button type="button" id="btn-restore-exec">この内容で復元する</button></div>
+<p class="result-line" id="restore-msg"></p>
+</div>
+<p class="small">保存先の注意：書き出したファイルを「ファイル」アプリでiCloud Driveに置くと、それはAppleのクラウド保存になります。端末内保存とは区別して管理してください。このページ自体は、データを外部サーバーへ送信しません。</p>
+</section>
+
+<!-- ============ 実験5 ============ -->
+<section class="card" id="exp5">
+<div class="card-head"><span class="num">5</span><h2>メール抽出ラボ（架空メールで試す）</h2><span class="badge" id="badge-mail">未実施</span></div>
+<p>メール連携の本格実装は後のフェーズですが、「本文から金額・日時を取り出せるか」だけは今のうちに試せます。実際の楽天メールは不要です。下のサンプル（すべて架空）を読み込むか、自分宛てに送ったテストメールの本文を貼り付けてください。</p>
+<div class="row">
+<button type="button" class="sub" data-sample="store">サンプルA：実店舗の支払い</button>
+<button type="button" class="sub" data-sample="charge1">サンプルB：チャージ通知（スラッシュ日付）</button>
+<button type="button" class="sub" data-sample="charge2">サンプルC：チャージ通知（ハイフン日付・全角混じり）</button>
+</div>
+<label for="mail-text">メール本文</label>
+<textarea id="mail-text" placeholder="ここにメール本文を貼り付けてください"></textarea>
+<div class="row"><button type="button" id="btn-mail-run">抽出してみる</button></div>
+<div id="mail-result" class="hidden">
+<h3>抽出結果</h3>
+<div class="scroll"><table>
+<thead><tr><th>項目</th><th>抽出値（正規化後）</th><th>判定</th></tr></thead>
+<tbody id="mail-tbody"></tbody>
+</table></div>
+<p class="small">正規化とは、全角数字（１２３）を半角（123）にそろえ、日付の区切り（2025/01/15 と 2025-01-15）を同じ形式にそろえる処理です。取れなかった項目は推測で埋めず「不明」のまま残します。それが正しい動きです。</p>
+<div class="note" id="dup-note">
+<strong>重複の考え方（サンプルBとCで確認）</strong>
+<p style="margin-bottom:0">BとCは「同じ3,000円のチャージ」に対して別々に届く通知を再現したもので、時刻が1秒ずれ、日付の書き方も違います。日時や取引番号の完全一致では重複と分かりません。本番では「同日・同額・短時間以内・チャージ経路」という条件で<em>候補</em>として出し、自動で統合せず、確認画面で人が決める設計にします。BとCを順に抽出すると、下に判定が表示されます。</p>
+<p class="result-line" id="dup-result" style="margin-bottom:0"></p>
+</div>
+</div>
+</section>
+
+<!-- ============ 設計メモ ============ -->
+<section class="card">
+<div class="card-head"><h2>設計メモ（今回の追加要望の反映）</h2></div>
+<p class="small">検証と並行して決めておくデータ設計です。タップで開きます。</p>
+
+<details>
+<summary>① 数値の保存形式：円は整数、小数は「文字列＋拡大整数」</summary>
+<div class="inner">
+<ul>
+<li>日常の収支・金額：整数の円で保存（例 <code>1200</code>）。</li>
+<li>株価・平均取得単価・1株配当・為替：小数が必要なので、表示用の文字列と、100万倍した整数（マイクロ単位）の2つで保存します。倍率はすべて100万倍に統一します。例：単価 850.25円 → 文字列 <code>"850.25"</code> と整数 <code>850250000</code>。為替 155.2500 → 文字列 <code>"155.2500"</code> と整数 <code>155250000</code>。</li>
+<li>計算は拡大整数で行い、最後に100万で割って戻します。浮動小数点（0.1＋0.2＝0.30000000000000004 のような誤差）を金額計算に使わないための方式です。実験2で実演しています。</li>
+<li>投資信託の評価額は「数量 ÷ 10,000 × 単価」。CSVに評価額が入っている場合はCSVの値を正とし、再計算は検算用にだけ使います。</li>
+<li>「未取得」のような欠損は0円にせず、欠損のまま保存します。</li>
+</ul>
+</div>
+</details>
+
+<details>
+<summary>② 株主優待：制度マスタと受取履歴を分ける</summary>
+<div class="inner">
+<ul>
+<li><strong>制度マスタ</strong>：企業ごとの現在の制度（内容・必要株数・権利確定日・長期保有条件・有効期限ルール）。制度が変わったらマスタを更新し、版（バージョン）を持たせます。</li>
+<li><strong>受取履歴</strong>：実際に受け取った記録（受取日・対象年度・内容の控え・額面・利用状況）。受け取った時点の内容を履歴側にコピーして残すので、マスタを変更しても過去の実績は変わりません。</li>
+<li>複数年分は年度ごとに行を分け、部分利用は「額面 − 利用済み ＝ 残額」で履歴側に持つため、一部だけ使った状態も表せます。</li>
+</ul>
+</div>
+</details>
+
+<details>
+<summary>③ 投資と家計の連携：二重計上を防ぐ分け方</summary>
+<div class="inner">
+<ul>
+<li>配当金：投資側で受け取った記録を作り、家計側の収入には「配当からの連携」として1回だけ反映します。連携元のIDを持たせ、同じ配当を二重に収入計上しないようにします。</li>
+<li>優待を使った支出：1件の支出を <strong>消費総額 / 実際の金銭負担 / 優待による節約額</strong> の3つに分けて保存・集計します（例：総額1,200円 ＝ 金銭負担1,000円 ＋ 優待200円分）。</li>
+<li>再投資：配当金やポイントで買った分は「再投資」として元の資金源と結び付けます。買付自体は資産の移動として扱い、収入にも支出にも二重計上しません。</li>
+</ul>
+</div>
+</details>
+
+<details>
+<summary>④ プライバシー：抽出のみ保存、削除は2段階</summary>
+<div class="inner">
+<ul>
+<li>メールは原則として必要な項目（日時・金額・店舗・支払内訳）だけを抽出して保存し、氏名などを含む原本は保存しません。</li>
+<li>原本を残す場合に備え、個人情報の除去（マスキング）と保存期間の設定を持てる構造にします。期間を過ぎた原本は自動で削除対象にします。</li>
+<li>削除は論理削除（削除印を付けて隠す・復元可）と完全削除（端末から消去・復元不可）の2段階。実験2で両方を体験できます。</li>
+<li>iCloud Driveへの保存はAppleのクラウド保存として、端末内保存とは区別して表示・管理します。</li>
+<li>金額などをURLのクエリ（<code>?amount=…</code>）に載せません。ホスティング先のログに残る可能性があるためです。データの受け渡しはファイル経由を基本にします。</li>
+</ul>
+</div>
+</details>
+</section>
+
+<!-- ============ 手順 ============ -->
+<section class="card">
+<div class="card-head"><h2>iPhoneでの試し方（初心者向け手順）</h2></div>
+<ol class="steps">
+<li><div><strong>Safariで開く。</strong>チャット内のカードやプレビューではなく、Safariアプリを直接開き、通常タブでこのページの <code>https</code> のURLを直接開きます。実験1の表示が「Safariで表示中」になること、IndexedDBと暗号化機能が「利用可」になることを確認します。保存が <code>SecurityError</code> で失敗したときは、実験1の「診断表示」で安全なコンテキスト・プロトコル・表示のされ方・Cookie・開き方の判定を確認してください。安全なコンテキストが「はい」でも、プロトコルが <code>blob:</code> だったり埋め込みだったりすれば保存できません。その場合はプレビューを完全に閉じて、開き直してください。</div></li>
+<li><div><strong>保存領域テスト（1回目）。</strong>実験1の「目印を書き込む」を押し、表示された目印の文字列をメモしておきます。</div></li>
+<li><div><strong>ホーム画面に追加する。</strong>上の手順で <code>https</code> で直接開いた状態のまま、Safariの共有ボタン（□に↑のマーク）→「ホーム画面に追加」を選びます。ホーム画面にアイコンができます（このページにはホーム画面用の設定とマニフェストが入りました）。プレビューや <code>blob:</code> の状態で追加した古いアイコンは、正しく開けないことがあるので使わないでください。</div></li>
+<li><div><strong>ホーム画面のアイコンから開く。</strong>実験1の表示が「ホーム画面アプリとして表示中」に変わり、診断のプロトコルが <code>https:</code>、開き方の判定が「保存を試せる開き方です」になることを確認します。もし <code>blob:</code> や「埋め込み」と出たら、それはホーム画面アプリとして開けていません。「読み直す」を押し、手順2の目印が見えるか確認します。見えなければ、SafariとPWAで保存場所が分かれている証拠です（その場合は、今後はホーム画面アプリ側を正として使います）。</div></li>
+<li><div><strong>実験2：</strong>記録を2〜3件追加し、ページを閉じて開き直しても残っているか確認します。論理削除と完全削除の違いも試します。</div></li>
+<li><div><strong>実験3：</strong>「サンプルCSVで試す」で検算がすべて成功になることを確認します。同じサンプルでもう一度取り込むと、重複の警告が出ます。取り消しボタンで元に戻ることも確認します。</div></li>
+<li><div><strong>実験4：</strong>「バックアップを書き出す」を押し、開いた共有シートで「ファイルに保存」→「このiPhone内」を選んで保存します（パソコンではダウンロードされます）。「ファイル」アプリに保存されたことを確認したら、実験2で記録を完全削除してから、バックアップから復元し、記録が戻ることを確認します。暗号化ありでもう一度試すとより確実です。</div></li>
+<li><div><strong>実験5：</strong>サンプルA〜Cを順に抽出し、日付の書き方の違いや全角数字があっても同じ結果になること、BとCで「重複候補」が出ることを確認します。自分宛ての架空メールでも試せます。</div></li>
+<li><div><strong>結果を記録する。</strong>下の「検証結果のまとめ」をコピーして、メモアプリなどに貼って残します。うまくいかなかった実験は、どの手順で・何が起きたかを一緒に書いておくと、次回の設計に使えます。</div></li>
+</ol>
+</section>
+
+<!-- ============ まとめ ============ -->
+<section class="card">
+<div class="card-head"><h2>検証結果のまとめ</h2></div>
+<ul class="check" id="summary-list">
+<li data-key="env"><span class="dot">1</span><div class="body"><strong>実験1：PWA起動・環境</strong><div class="small" data-note>まだ判定していません。</div></div></li>
+<li data-key="idb"><span class="dot">2</span><div class="body"><strong>実験2：IndexedDB保存</strong><div class="small" data-note>まだ判定していません。</div></div></li>
+<li data-key="csv"><span class="dot">3</span><div class="body"><strong>実験3：CSV読み込み</strong><div class="small" data-note>まだ判定していません。</div></div></li>
+<li data-key="backup"><span class="dot">4</span><div class="body"><strong>実験4：バックアップ・復元</strong><div class="small" data-note>まだ判定していません。</div></div></li>
+<li data-key="mail"><span class="dot">5</span><div class="body"><strong>実験5：メール抽出</strong><div class="small" data-note>まだ判定していません。</div></div></li>
+</ul>
+<div class="row">
+<button type="button" id="btn-copy">結果をテキストでコピー</button>
+</div>
+<p class="result-line" id="copy-msg"></p>
+<p class="small">このまとめは、このページを開いている間の状態から作ります。ページを閉じると判定表示はリセットされますが、端末に保存したテスト記録（実験2・3のデータ）自体は残ります。</p>
+</section>
+
+<footer>
+<p>フェーズ0検証用ページ：本格的な家計簿・投資管理の実装はまだ行っていません。対象は「PWA起動・IndexedDB保存・CSV読み込み・バックアップ復元」の基礎確認です。テストデータはすべて架空のものを使い、実データは入力しないでください。</p>
+<p>ビルド番号：<span class="mono">2026.12.02-b5</span></p>
+</footer>
+</main>
+
+<script src="app.js"></script>
+<script>
+if('serviceWorker' in navigator && (window.location.protocol==='https:' || window.location.hostname==='localhost')){
+window.addEventListener('load', function(){
+navigator.serviceWorker.register('sw.js').catch(function(){});
+});
+}
+</script>
+</body>
+</html>

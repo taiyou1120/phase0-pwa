@@ -1,0 +1,25 @@
+{
+  "name": "フェーズ0検証用PWA",
+  "short_name": "フェーズ0検証",
+  "lang": "ja",
+  "description": "家計簿・資産管理アプリのフェーズ0技術検証用ページ",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#f6f6f3",
+  "theme_color": "#0d5c55",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
